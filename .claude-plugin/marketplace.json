@@ -1,0 +1,5 @@
+{
+  "name": "tableau-agents",
+  "owner": { "name": "ris-ros95-cpu" },
+  "plugins": [{ "name": "tableau-agents", "source": "./tableau-agents" }]
+}

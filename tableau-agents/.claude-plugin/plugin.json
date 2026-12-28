@@ -1,0 +1,1 @@
+{ "name": "tableau-agents", "version": "0.1.0", "description": "Tableau de bord live des agents, de l'activité, du coût, avec routeur de modèles Haiku/Opus", "types": "./types/index.d.ts" }
