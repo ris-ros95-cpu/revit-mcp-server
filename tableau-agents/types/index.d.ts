@@ -9,7 +9,7 @@ export type AgentRow = {
   endedAt?: number
 }
 
-export type RouteMode = 'auto' | 'haiku' | 'opus' | 'off'
+export type RouteMode = 'auto' | 'haiku' | 'sonnet' | 'opus' | 'off'
 
 export type RouteChoice = {
   model: string
@@ -30,6 +30,7 @@ export type Activity = {
   tasksOpen: number
   tasksDone: number
   haikuTurns: number
+  sonnetTurns: number
   opusTurns: number
 }
 

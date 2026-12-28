@@ -38,3 +38,33 @@ test('une demande de refactor part sur Opus', async ($, on) => {
   } as never)
   expect((res as { model: string }).model).toBe('opus')
 })
+
+const SPAWN = { provider: { plugin: 'engine', tier: 'core' }, parentModel: 'x' } as const
+
+test('une demande courte sans mot clé part sur Sonnet', async ($, on) => {
+  on('agent.spawn', (_, e) => ({ model: e.model ?? 'x', agentId: 'a3' }))
+  on('clock.now', () => ({ value: 1000 }))
+  const res = await $.agent.spawn({ tool_use_id: 't3', prompt: 'ajoute un bouton au panneau', description: 'Ajout bouton', subagentType: 'general-purpose', ...SPAWN } as never)
+  expect((res as { model: string }).model).toBe('sonnet')
+})
+
+test('le mot outils ne déclenche plus Haiku', async ($, on) => {
+  on('agent.spawn', (_, e) => ({ model: e.model ?? 'x', agentId: 'a4' }))
+  on('clock.now', () => ({ value: 1000 }))
+  const res = await $.agent.spawn({ tool_use_id: 't4', prompt: 'vérifie les outils disponibles', description: 'Outils', subagentType: 'general-purpose', ...SPAWN } as never)
+  expect((res as { model: string }).model).toBe('sonnet')
+})
+
+test('un bug part sur Opus', async ($, on) => {
+  on('agent.spawn', (_, e) => ({ model: e.model ?? 'x', agentId: 'a5' }))
+  on('clock.now', () => ({ value: 1000 }))
+  const res = await $.agent.spawn({ tool_use_id: 't5', prompt: 'corrige le bug de timeout', description: 'Bug', subagentType: 'general-purpose', ...SPAWN } as never)
+  expect((res as { model: string }).model).toBe('opus')
+})
+
+test('une faute reste sur Haiku', async ($, on) => {
+  on('agent.spawn', (_, e) => ({ model: e.model ?? 'x', agentId: 'a6' }))
+  on('clock.now', () => ({ value: 1000 }))
+  const res = await $.agent.spawn({ tool_use_id: 't6', prompt: 'corrige la faute dans le README', description: 'Faute', subagentType: 'general-purpose', ...SPAWN } as never)
+  expect((res as { model: string }).model).toBe('haiku')
+})

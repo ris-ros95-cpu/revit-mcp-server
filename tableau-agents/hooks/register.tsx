@@ -11,7 +11,7 @@ const mode = atom({ plugin: 'tableau-agents', key: 'mode' } as const, 'auto' as 
 const choices = atom({ plugin: 'tableau-agents', key: 'choices' } as const, [] as RouteChoice[], { shape: 'choices-1' })
 const EMPTY: Activity = {
   prompts: 0, turns: 0, tools: 0, reads: 0, edits: 0, commands: 0,
-  agents: 0, tasksOpen: 0, tasksDone: 0, haikuTurns: 0, opusTurns: 0,
+  agents: 0, tasksOpen: 0, tasksDone: 0, haikuTurns: 0, sonnetTurns: 0, opusTurns: 0,
 }
 const activity = atom({ plugin: 'tableau-agents', key: 'activity' } as const, EMPTY, { shape: 'activity-1' })
 const usage = atom({ plugin: 'tableau-agents', key: 'usage' } as const, { limits: [] } as Usage, { shape: 'usage-1' })
@@ -25,16 +25,16 @@ const HARD = [
   'sécurité', 'securite', 'security', 'audit', 'implément', 'implement', 'from scratch',
   'de zéro', 'ne marche pas', 'ne fonctionne pas', 'crash', 'race condition', 'fuite mémoire',
   'performance', 'investig', 'analyse en profondeur', 'tout le projet', 'whole codebase',
-  'design', 'system', 'complexe', 'complex',
+  'design', 'system', 'complexe', 'complex', 'bug', 'calcul', 'dimension', 'sélectivit', 'selectivit', 'câble', 'cable',
 ]
 const EASY = [
   'corrige la faute', 'faute', 'typo', 'orthographe', 'renomme', 'rename', 'lis ', 'lire ',
   'read ', 'affiche', 'montre', 'show ', 'liste', 'list ', "c'est quoi", "qu'est-ce",
   'what is', 'formate', 'format ', 'traduis', 'translate', 'combien', 'où est', 'where is',
-  'ouvre', 'open ', 'cat ', 'ls',
+  'ouvre', 'open ', 'cat ',
 ]
 
-type Pick = { model?: 'haiku' | 'opus'; reason: string }
+type Pick = { model?: 'haiku' | 'sonnet' | 'opus'; reason: string }
 
 function classify(text: string): Pick {
   const t = text.toLowerCase()
@@ -43,19 +43,19 @@ function classify(text: string): Pick {
   if (t.length > 600) return { model: 'opus', reason: 'demande longue (> 600 car.)' }
   if (hard.length > 0) return { model: 'opus', reason: `difficile: « ${(hard[0] ?? '').trim()} »` }
   if (easy.length > 0) return { model: 'haiku', reason: `facile: « ${(easy[0] ?? '').trim()} »` }
-  if (t.length < 120) return { model: 'haiku', reason: 'demande courte et simple' }
-  return { reason: 'ambiguë, modèle de session conservé' }
+  return { model: 'sonnet', reason: 'défaut: Sonnet' }
 }
 
 function decide(m: RouteMode, text: string): Pick {
   if (m === 'off') return { reason: 'routeur désactivé' }
   if (m === 'haiku') return { model: 'haiku', reason: 'forcé: Haiku' }
+  if (m === 'sonnet') return { model: 'sonnet', reason: 'forcé: Sonnet' }
   if (m === 'opus') return { model: 'opus', reason: 'forcé: Opus' }
   return classify(text)
 }
 
 // Préfixe ponctuel en début de message: "!haiku ..." ou "!opus ..."
-const FORCE = /^\s*!(haiku|opus|auto)\b\s*/i
+const FORCE = /^\s*!(haiku|sonnet|opus|auto)\b\s*/i
 
 // ---------- Utilitaires ----------
 
@@ -99,15 +99,15 @@ function bump($: EngineInterface, k: keyof Activity, n = 1) {
 
 export const register: Register = on => {
   let ticker: { cancel: () => unknown } | undefined
-  let force: 'haiku' | 'opus' | undefined
+  let force: 'haiku' | 'sonnet' | 'opus' | undefined
   const turnModel = new Map<string, string>()
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'tableau', description: 'Ouvre le tableau de bord des agents' })
     await $.command.register({
       name: 'routeur',
-      description: 'Routeur de modèles: auto, haiku, opus ou off',
-      argumentHint: 'auto|haiku|opus|off',
+      description: 'Routeur de modèles: auto, haiku, sonnet, opus ou off',
+      argumentHint: 'auto|haiku|sonnet|opus|off',
     })
     void $.ui.open({ id: PANE, title: TITLE })
 
@@ -130,11 +130,11 @@ export const register: Register = on => {
 
   on('command.run', { command: 'routeur' }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
-    if (arg === 'auto' || arg === 'haiku' || arg === 'opus' || arg === 'off') {
+    if (arg === 'auto' || arg === 'haiku' || arg === 'sonnet' || arg === 'opus' || arg === 'off') {
       await update($, mode, () => arg)
       return { text: `Routeur: ${arg}.` }
     }
-    return { text: `Routeur actuel: ${await read($, mode)}. Usage: /routeur auto|haiku|opus|off` }
+    return { text: `Routeur actuel: ${await read($, mode)}. Usage: /routeur auto|haiku|sonnet|opus|off` }
   })
 
   // Préfixe !haiku / !opus sur un message
@@ -144,7 +144,7 @@ export const register: Register = on => {
     const m = e.text.match(FORCE)
     if (m) {
       const word = (m[1] ?? '').toLowerCase()
-      force = word === 'auto' ? undefined : (word as 'haiku' | 'opus')
+      force = word === 'auto' ? undefined : (word as 'haiku' | 'sonnet' | 'opus')
       return next({ ...e, text: e.text.replace(FORCE, '') || e.text })
     }
     force = undefined
@@ -156,7 +156,7 @@ export const register: Register = on => {
     if (e.agentId !== undefined) return next(e)
     if (e.text) {
       const pick: Pick = force
-        ? { model: force, reason: `forcé sur ce message: ${force === 'haiku' ? 'Haiku' : 'Opus'}` }
+        ? { model: force, reason: `forcé sur ce message: ${modelName(force)}` }
         : decide(await read($, mode), e.text)
       force = undefined
       const at = await $.clock.now()
@@ -184,6 +184,7 @@ export const register: Register = on => {
       await bump($, 'turns')
       const m = turnModel.get(e.turnId) ?? e.usage?.model ?? ''
       if (m.includes('haiku')) await bump($, 'haikuTurns')
+      if (m.includes('sonnet')) await bump($, 'sonnetTurns')
       if (m.includes('opus')) await bump($, 'opusTurns')
       turnModel.delete(e.turnId)
     }
@@ -309,6 +310,7 @@ export const register: Register = on => {
           <Box flexDirection="row" gap={1} flexWrap="wrap">
             {mb('auto', 'Auto')}
             {mb('haiku', 'Forcer Haiku')}
+            {mb('sonnet', 'Forcer Sonnet')}
             {mb('opus', 'Forcer Opus')}
             {mb('off', 'Off')}
           </Box>
@@ -319,7 +321,7 @@ export const register: Register = on => {
           {picks.slice(0, -1).reverse().slice(0, 4).map(p => (
             <Text dimColor>  {p.model.padEnd(6)} {p.prompt}</Text>
           ))}
-          <Text dimColor>Ponctuel: commencez un message par !haiku ou !opus</Text>
+          <Text dimColor>Ponctuel: commencez un message par !haiku, !sonnet ou !opus</Text>
         </Box>
 
         <Box flexDirection="column">
@@ -327,7 +329,7 @@ export const register: Register = on => {
           <Text>Messages {act.prompts} · Tours {act.turns} · Agents {act.agents}</Text>
           <Text>Outils {act.tools} · Lectures {act.reads} · Modifs {act.edits} · Cmd {act.commands}</Text>
           <Text>Tâches ouvertes {act.tasksOpen} · terminées {act.tasksDone}</Text>
-          <Text dimColor>Tours Haiku {act.haikuTurns} · Tours Opus {act.opusTurns}</Text>
+          <Text dimColor>Tours Haiku {act.haikuTurns} · Sonnet {act.sonnetTurns} · Opus {act.opusTurns}</Text>
         </Box>
 
         <Box flexDirection="column">
